@@ -23,6 +23,9 @@ export default class MprisLabelExtension extends Extension {
 	disable(){
 		indicator._disable();
 		indicator.destroy();
+		//gnome-shell can keep destroyed panel buttons in memory, don't let them hold the players and their D-Bus proxies
+		indicator.players = null;
+		indicator.player = null;
 		indicator = null;
 	}
 }
