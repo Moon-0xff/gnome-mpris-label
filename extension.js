@@ -492,25 +492,42 @@ class MprisLabel extends PanelMenu.Button {
 		const SYMBOLIC_ICON = this.settings.get_boolean('symbolic-source-icon');
 		const USE_ALBUM = this.settings.get_boolean('use-album');
 		const ALBUM_BLACKLIST = this.settings.get_string('album-blacklist').trim();
+		const ICON_DESATURATION = this.settings.get_int('icon-desaturation');
+
+		let artUrl = "";
+		let size = 0;
+		let corner_radius = 0;
+		let iconState = null; //everything the icon is built from, null if there's no icon to show
+
+		if(ICON_PLACE && this.player && this.label.get_text() != "" && this.label.get_text() != PLACEHOLDER){
+			const blacklist = ALBUM_BLACKLIST.toLowerCase().replaceAll(' ','').split(',');
+			if(USE_ALBUM && (!this.player.identity || !blacklist.includes(this.player.identity.toLowerCase()))){
+				const ALBUM_SIZE = this.settings.get_int('album-size');
+				const ALBUM_RADIUS = this.settings.get_int('album-radius');
+				size = Math.floor(Main.panel.height*ALBUM_SIZE/100);
+				corner_radius = Math.floor(size*ALBUM_RADIUS/200); //radius in pixels
+				artUrl = this.player.stringFromMetadata("mpris:artUrl");
+			}
+
+			iconState = JSON.stringify([this.player.address,this.player.desktopApp,artUrl,this._getArtFileState(artUrl),size,corner_radius,
+				ICON_PLACE,ICON_PADDING,SYMBOLIC_ICON,ICON_DESATURATION]);
+		}
+
+		if(this.icon && iconState == this.iconState) //this runs on every refresh, only rebuild the icon if something changed
+			return
+
+		this.iconState = iconState;
 
 		if(this.icon){
 			this.box.remove_child(this.icon);
 			this.icon = null;
 		}
 
-		if(!ICON_PLACE || !this.player || this.label.get_text() == "" || this.label.get_text() == PLACEHOLDER)
+		if(iconState == null)
 			return
 
-		if(USE_ALBUM){
-			const ALBUM_SIZE = this.settings.get_int('album-size');
-			const ALBUM_RADIUS = this.settings.get_int('album-radius');
-			let size = Math.floor(Main.panel.height*ALBUM_SIZE/100);
-			let corner_radius = Math.floor(size*ALBUM_RADIUS/200); //radius in pixels
-
-			const blacklist = ALBUM_BLACKLIST.toLowerCase().replaceAll(' ','').split(',');
-			if(!this.player.identity || !blacklist.includes(this.player.identity.toLowerCase()))
-				this.icon = this.player.getArtUrlIcon(size,corner_radius);
-		}
+		if(artUrl)
+			this.icon = this.player.getArtUrlIcon(size,corner_radius);
 
 		if(this.icon == null){
 			this.icon = this.player.getIcon();
@@ -529,9 +546,21 @@ class MprisLabel extends PanelMenu.Button {
 				this.box.insert_child_at_index(this.icon,0);
 			}
 
-			const ICON_DESATURATION = this.settings.get_int('icon-desaturation');
 			if (ICON_DESATURATION > 0)
 				this.icon.add_effect_with_name('desaturate', new Clutter.DesaturateEffect({ factor: ICON_DESATURATION / 100 }));
+		}
+	}
+
+	_getArtFileState(url){ //some players announce the album art before they finish writing the file
+		if(!url.startsWith("file://"))
+			return ""
+
+		try{
+			const info = Gio.File.new_for_uri(url).query_info('standard::size,time::modified,time::modified-usec',Gio.FileQueryInfoFlags.NONE,null);
+			return [info.get_size(),info.get_attribute_uint64('time::modified'),info.get_attribute_uint32('time::modified-usec')].join()
+		}
+		catch{
+			return "" //the file doesn't exist (yet)
 		}
 	}
 
